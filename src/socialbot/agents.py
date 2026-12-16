@@ -7,6 +7,7 @@ Flow for one announcement:
 """
 import asyncio
 import difflib
+import itertools
 import json
 import os
 import re
@@ -19,6 +20,7 @@ import requests
 from bs4 import BeautifulSoup
 from requests.utils import requote_uri
 from opencc import OpenCC
+from pypinyin import Style, pinyin
 
 from .bus import Agent
 from .config import Tracker
@@ -33,8 +35,8 @@ LINK_WEIGHT = 23  # X counts every URL as 23 characters
 PLATFORMS: Dict[str, dict] = {
     "twitter": {
         "limit": 280 - LINK_WEIGHT - 1,
-        "style": "One English tweet. Lead with the achievement, warm and concise, 2-3 hashtags at the end "
-                 "(e.g. #NYCU #AI). No Chinese characters except people's names.",
+        "style": "One tweet, English preferred (Traditional Chinese is fine when the award name does not "
+                 "translate cleanly). Lead with the achievement, warm and concise, 2-3 hashtags at the end (e.g. #NYCU #AI).",
     },
     "facebook": {
         "limit": 1500,
@@ -233,11 +235,8 @@ class WriterAgent(Agent):
         if feedback:
             user += "\n\nYour previous draft was rejected. Fix every problem:\n- " + "\n- ".join(feedback)
         out = await asyncio.to_thread(self.llm.chat, self.system, user, schema=POST_SCHEMA, temperature=0.6)
-        return Post(
-            platform=platform,
-            title=_to_traditional.convert(str(out.get("title", "")).strip()),
-            text=_to_traditional.convert(str(out.get("text", "")).strip()),
-        )
+        clean = lambda key: restore_names(ann.title, _to_traditional.convert(str(out.get(key, "")).strip()))
+        return Post(platform=platform, title=clean("title"), text=clean("text"))
 
 
 # --------------------------------------------------------------------------- reviewing
@@ -289,7 +288,19 @@ class ReviewerAgent(Agent):
         except Exception as e:
             self.log.warning("critic failed, rule checks only: %s", e)
             return []
-        return [f"Not supported by SOURCE: {c}" for c in out.get("unsupported", []) if str(c).strip()]
+        return [f"Not supported by SOURCE: {c}" for c in out.get("unsupported", [])
+                if str(c).strip() and not quotes_source(str(c), ann.source)]
+
+
+def quotes_source(claim: str, source: str) -> bool:
+    """True when every Chinese phrase and number in a critic item is copied from SOURCE.
+    Small critics often flag facts taken straight from SOURCE; this drops those items."""
+    phrases = re.findall(r"[\u4e00-\u9fff]{2,}", claim)
+    numbers = re.findall(r"\d+", claim)
+    if not phrases and not numbers:
+        return False
+    allowed = allowed_numbers(source)
+    return all(p in source for p in phrases) and all(n in allowed for n in numbers)
 
 
 def x_length(text: str) -> int:
@@ -324,6 +335,37 @@ def allowed_numbers(source: str) -> set:
     return nums
 
 
+def restore_names(title: str, text: str) -> str:
+    """Replace pinyin spellings of three-character title runs with the characters:
+    "Prof. Zeng Yuqi" -> "Prof. 曾煜棋", and "李郡益 (Li Junyi)" -> "李郡益"."""
+    for run in re.findall(r"[\u4e00-\u9fff]{3,}", title):
+        for i in range(len(run) - 2):
+            name = run[i:i + 3]
+            for combo in itertools.product(*pinyin(name, style=Style.NORMAL, heteronym=True)):
+                for order in (combo, combo[1:] + combo[:1]):
+                    pattern = r"\b" + r"[\s-]*".join(order) + r"\b"
+                    text = re.sub(pattern, name, text, flags=re.IGNORECASE)
+            text = re.sub(rf"{name}\s*[(（]{name}[)）]", name, text)
+    return text
+
+
+def guessed_romanizations(title: str, text: str) -> List[str]:
+    """Three-character runs of the title (the usual length of a Chinese full name) that the
+    post spells in pinyin, e.g. 曾煜棋 -> "Zeng Yuqi". Taiwanese names use other spellings
+    (Tseng Yu-Chee), so a pinyin guess is almost always wrong."""
+    letters = re.sub(r"[^a-z]", "", text.lower())
+    found = []
+    for run in re.findall(r"[\u4e00-\u9fff]{3,}", title):
+        for i in range(len(run) - 2):
+            name = run[i:i + 3]
+            for combo in itertools.product(*pinyin(name, style=Style.NORMAL, heteronym=True)):
+                # Given name first ("Yuqi Zeng") is checked too.
+                if "".join(combo) in letters or "".join(combo[1:] + combo[:1]) in letters:
+                    found.append(name)
+                    break
+    return found
+
+
 def rule_check(ann: Announcement, post: Post) -> List[str]:
     spec = PLATFORMS[post.platform]
     problems = []
@@ -339,6 +381,8 @@ def rule_check(ann: Announcement, post: Post) -> List[str]:
     for year in set(re.findall(r"(?<!\d)(\d{2,3})年", ann.title + ann.body + ann.poster_text)):
         if re.search(rf"\b{year}(st|nd|rd|th)\b", text):
             problems.append(f"{year}年 is a Taiwan (ROC) year, not an ordinal. Write {int(year) + 1911} or {year}年, never {year}th.")
+    for name in guessed_romanizations(ann.title, text):
+        problems.append(f"Do not romanize Chinese names: write {name} in Chinese characters, exactly as TITLE does.")
     lowered = text.lower()
     for marker in ARTIFACTS:
         if marker.lower() in lowered:

@@ -3,7 +3,7 @@ import asyncio
 
 from socialbot import agents
 from socialbot.agents import (CoordinatorAgent, ReviewerAgent, WriterAgent, allowed_numbers,
-                              cn_to_int, parse_detail, parse_listing, reconcile, rule_check, x_length)
+                              cn_to_int, guessed_romanizations, parse_detail, quotes_source, restore_names, parse_listing, reconcile, rule_check, x_length)
 from socialbot.bus import Agent, Bus
 from socialbot.config import Tracker
 from socialbot.models import Announcement, Post, PostResult
@@ -54,6 +54,21 @@ def test_rule_check_flags_roc_year_as_ordinal():
     assert any("ROC" in p for p in rule_check(ANN, bad))
     ok = Post("twitter", "", "Silver award at the 2026 Excellent Laboratory Competition! #NYCU")
     assert rule_check(ANN, ok) == []
+
+
+def test_rule_check_flags_pinyin_names():
+    assert guessed_romanizations(TITLE, "Congratulations to Prof. Zeng Yuqi!") == ["曾煜棋"]
+    assert guessed_romanizations(TITLE, "Congratulations to Prof. Yuqi Zeng!") == ["曾煜棋"]
+    assert guessed_romanizations(TITLE, "Congratulations to Prof. 曾煜棋 of NYCU!") == []
+
+
+def test_restore_names_and_critic_filter():
+    assert restore_names(TITLE, "Congrats to Prof. Zeng Yuqi and Chen Jian-Zhi!") == "Congrats to Prof. 曾煜棋 and 陳建志!"
+    assert restore_names(TITLE, "曾煜棋 (Zeng Yuqi) won") == "曾煜棋 won"
+    src = ANN.source + "\n主辦單位：國立陽明交通大學"
+    assert quotes_source("主辦單位：國立陽明交通大學", src)
+    assert quotes_source("DATE: 2026-12-09", src)
+    assert not quotes_source("榮獲金獎", src)
 
 
 def test_reconcile_fixes_ocr_misread_names():

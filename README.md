@@ -37,6 +37,7 @@ Agents talk only through a message bus (`bus.py`). Every message is request/resp
 | Per-platform copy | Only the tweet is tailored | All 5 platforms get their own style and limit |
 | LLM output parsing | Regex over `TITLE:` / `CONTENT:` and strip-the-preamble heuristics | Ollama structured outputs (JSON Schema) |
 | Simplified Chinese slipping in | Prompt asks nicely | OpenCC `s2tw` on every output |
+| Romanized names | Prompt asks for pinyin (often wrong for Taiwanese names) | Names stay in Chinese characters; pinyin guesses are converted back |
 | Dedup | Marked as done before posting; IDs from a hash of title + content | Recorded per platform after success; a failed platform is retried without re-posting the others; IDs from the URL |
 | Result routing | `POST_RESULT` matched to the first task in "posting" state (wrong with two announcements) | Request/response, no matching needed |
 | Wait for posts | `sleep(60)` | `asyncio.gather` over the 5 platforms |
@@ -60,12 +61,21 @@ Related open-source projects: [outpost](https://github.com/andrezani/outpost) (o
 
 | Writer + critic | Time | Approved by review | Fell back to safe template |
 |---|---|---|---|
-| `qwen2.5:7b-instruct-q4_K_M` (local) | 2 min 00 s | 9 of 10 | 1 |
-| `gpt-4o-mini` (OpenAI, for comparison) | 1 min 35 s | 9 of 10 | 1 |
+| `qwen2.5:7b-instruct-q4_K_M` (local) | 2 min 16 s | 10 of 10 | 0 |
+| `gpt-4o-mini` (OpenAI, earlier build, for comparison) | 1 min 35 s | 9 of 10 | 1 |
 
-What the review loop caught on real drafts: "115年" translated as "115th" (it is the ROC year 2026), invented detail ("the judges praised the calligraphy highly"), tweets over X's weighted length. PaddleOCR read both posters' names correctly; a vision LLM (GPT-4o-mini) misread 曾煜棋 as 曾煥棋 and 李郡益 as 李鄭益, which is why OCR is PaddleOCR plus title reconciliation.
+How the local 7B model got from 7 of 10 to 10 of 10: rules that the model kept breaking after feedback are now fixed in code instead of sent back.
 
-Known 7B limits that still get through: names romanized by guesswork (曾煜棋 as "Zeng Yuqi" instead of Tseng Yu-Chee), a tweet occasionally written in Chinese, mild embellishment ("stood out among many teams"). Use `run --approve` for official accounts.
+| Problem seen in real drafts | Fix |
+|---|---|
+| OCR misreads a name (vision LLM read 曾煜棋 as 曾煥棋) | PaddleOCR, then OCR lines close to the title are replaced with the title's text |
+| "115年" translated as "115th" (it is the ROC year 2026) | SOURCE is annotated `115年(民國115年 = AD 2026)`; an ordinal is still rejected by rule |
+| Names romanized by guesswork (曾煜棋 as "Zeng Yuqi", real spelling Tseng Yu-Chee) | `pypinyin` finds pinyin spellings of title names and puts the characters back |
+| 7B critic flags facts copied straight from SOURCE | Critic items whose phrases and numbers all appear in SOURCE are dropped |
+| Invented detail ("the judges praised the work highly") | Kept: the LLM critic catches it and the writer revises |
+| Tweets over X's weighted length | Writer is asked for 75% of the limit; the rule check enforces 100% |
+
+Still gets through: mild embellishment ("showcases deep research strength"). Use `run --approve` for official accounts.
 
 ## Setup
 
@@ -125,7 +135,7 @@ pip install -e ".[dev]"
 pytest -q
 ```
 
-Offline: listing and detail parsing, number rules (including 第二十一屆 = 21 and 115年 = 2026), OCR name correction, and the full write → reject → revise → post → no-repost loop with fake agents.
+Offline: listing and detail parsing, number rules (including 第二十一屆 = 21 and 115年 = 2026), OCR name correction, pinyin name restoring, the critic filter, and the full write → reject → revise → post → no-repost loop with fake agents.
 
 ## License
 
