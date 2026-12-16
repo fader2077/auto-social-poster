@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "socialbot"
+version = "0.1.0"
+description = "Multi-agent bot that turns NYCU College of AI award news into fact-checked posts for X, Facebook, Instagram, LinkedIn and Reddit, using local 7B models."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = [
+    "requests>=2.31",
+    "requests-oauthlib>=1.3",
+    "beautifulsoup4>=4.12",
+    "praw>=7.7",
+    "opencc-python-reimplemented>=0.1.7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+ocr = ["paddlepaddle>=3.0", "paddleocr>=3.0"]
+
+[project.scripts]
+socialbot = "socialbot.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

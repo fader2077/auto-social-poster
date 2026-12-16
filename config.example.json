@@ -1,0 +1,17 @@
+{
+  "source_url": "https://ai.nycu.edu.tw/category/awards/",
+  "max_items": 5,
+  "platforms": ["twitter", "facebook", "instagram", "linkedin", "reddit"],
+  "provider": "ollama",
+  "ollama": { "base_url": "http://localhost:11434", "model": "qwen2.5:7b-instruct-q4_K_M" },
+  "openai": { "model": "gpt-4o-mini" },
+  "ocr": true,
+  "review": { "max_revisions": 2, "llm_critic": true },
+
+  "twitter":   { "api_key": "", "api_secret": "", "access_token": "", "access_token_secret": "" },
+  "facebook":  { "page_id": "", "access_token": "" },
+  "instagram": { "instagram_account_id": "", "access_token": "" },
+  "linkedin":  { "access_token": "" },
+  "reddit":    { "client_id": "", "client_secret": "", "username": "", "password": "",
+                 "user_agent": "socialbot/0.1", "subreddit": "nycu" }
+}

@@ -1,0 +1,11 @@
+config.json
+config.*.json
+!config.example.json
+posted.json
+drafts/
+socialbot.log
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+*.log
