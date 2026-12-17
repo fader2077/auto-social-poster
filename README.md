@@ -4,7 +4,7 @@ A team of agents that watches the [NYCU College of AI and Green Energy award new
 
 自動監看陽明交大智慧科學暨綠能學院「獲獎捷報」，用 PaddleOCR 讀海報、本地 7B 模型撰寫各平台專屬貼文、自動查核事實，再發到 X / Facebook / Instagram / LinkedIn / Reddit。
 
-Inspired by [kailee0422/automatic-social-media-post](https://github.com/kailee0422/automatic-social-media-post). It is a rewrite, not a fork: under half the original code (about 980 lines against 2130), with OCR and a fact-checking loop added.
+
 
 ## Architecture
 
